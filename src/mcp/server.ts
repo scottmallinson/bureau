@@ -67,7 +67,7 @@ export function createMcpServer(bureau: Bureau): McpServer {
     {
       title: 'Analytics summary',
       description:
-        'Overall totals across every platform: posts published, views, engagements, engagement rate, clicks, followers, follows gained, email opens and sign-ups. Views are page views on Ghost and views or impressions on social platforms.',
+        'Overall totals across every platform: posts published, views, engagements, engagement rate, clicks, followers, follows gained, email opens and sign-ups. Views are page views on Ghost and views or impressions on social platforms. With a start date, also gives the equal-length period before it (previousRange) and each count compared with that period (comparison: current, previous, delta and, where the previous period had any, change as a fraction).',
       inputSchema: range,
       annotations: READ_ONLY,
     },
@@ -83,6 +83,7 @@ export function createMcpServer(bureau: Bureau): McpServer {
           engagements: p.engagements,
           engagementRate: p.engagementRate,
           followers: p.followers,
+          comparison: p.comparison,
         })),
       });
     },

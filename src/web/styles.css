@@ -1238,6 +1238,35 @@ button.small {
   line-height: 16px;
 }
 
+.tile-change {
+  color: var(--text-2);
+  font-size: 12px;
+  line-height: 16px;
+  margin-bottom: 4px;
+}
+
+/* Change against the previous period. */
+.change {
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+
+.change.up {
+  color: var(--text);
+}
+
+.change.down {
+  color: var(--warn);
+}
+
+.table .change {
+  display: block;
+  font-weight: 500;
+}
+
 .bars {
   display: flex;
   flex-direction: column;

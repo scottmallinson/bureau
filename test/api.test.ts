@@ -75,4 +75,30 @@ describe('HTTP API', () => {
     expect(body.summary.range.from).toBe('2026-02-20T00:00:00Z');
     expect(body.platforms.length).toBeGreaterThan(1);
   });
+
+  it('compares a range with the period before it, and not all-time totals', async () => {
+    const api = await app();
+    const ranged = await api.request(
+      `/api/analytics?from=${encodeURIComponent('2026-02-20T00:00:00Z')}`,
+    );
+    const rangedBody = (await ranged.json()) as {
+      summary: {
+        previousRange?: { from: string; to: string };
+        comparison?: { views?: { current: number; previous: number; delta: number } };
+      };
+    };
+    expect(rangedBody.summary.previousRange?.to).toBe('2026-02-20T00:00:00.000Z');
+    expect(rangedBody.summary.comparison?.views).toMatchObject({
+      current: expect.any(Number),
+      previous: expect.any(Number),
+      delta: expect.any(Number),
+    });
+
+    const everything = await api.request('/api/analytics');
+    const allTime = (await everything.json()) as {
+      summary: { previousRange?: unknown; comparison?: unknown };
+    };
+    expect(allTime.summary.previousRange).toBeUndefined();
+    expect(allTime.summary.comparison).toBeUndefined();
+  });
 });

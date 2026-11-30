@@ -1,5 +1,7 @@
 /** Date and number formatting. Everything renders in the browser's time zone. */
 
+import type { MetricChange } from '../core/types.js';
+
 const DAY = 86_400_000;
 
 export function startOfWeek(date: Date): Date {
@@ -83,6 +85,23 @@ export const formatCount = (n: number) => (n >= 10_000 ? compact.format(n) : who
 export const formatWhole = (n: number) => whole.format(n);
 export const formatRate = (r: number | undefined) =>
   r === undefined ? '–' : `${(r * 100).toFixed(r < 0.1 ? 1 : 0)}%`;
+
+/** Count change against the previous period: "+4,500 (+900%)", or "+40" where there was nothing before. */
+export function formatCountChange(change: MetricChange): string {
+  if (change.delta === 0) return 'No change';
+  const sign = change.delta > 0 ? '+' : '−';
+  const absolute = `${sign}${whole.format(Math.abs(change.delta))}`;
+  if (change.change === undefined) return absolute;
+  const pct = Math.abs(change.change) * 100;
+  return `${absolute} (${sign}${pct.toFixed(pct < 10 ? 1 : 0)}%)`;
+}
+
+/** Engagement-rate change in percentage points: "+1.8 pts". */
+export function formatRateChange(delta: number): string {
+  if (Math.abs(delta) < 0.0005) return 'No change';
+  const sign = delta > 0 ? '+' : '−';
+  return `${sign}${(Math.abs(delta) * 100).toFixed(1)} pts`;
+}
 
 export function formatDelta(ms: number): string {
   const sign = ms < 0 ? '−' : '+';
