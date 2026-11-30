@@ -135,6 +135,37 @@ allowlist or a strong secret stops it from starting. The MCP server needs no
 sign-in: it talks over stdio to a client on the same machine. See
 [ADR 0003](docs/adr/0003-single-owner-sign-in.md) for the reasoning.
 
+## Calendar feed
+
+Bureau can publish the schedule as an iCalendar feed, so Apple Calendar,
+Google Calendar, Outlook and other calendar apps show your posts alongside the
+rest of your week. Set a secret that unlocks the feed:
+
+| Variable                | What it is                                                             |
+| ----------------------- | ---------------------------------------------------------------------- |
+| `BUREAU_CALENDAR_TOKEN` | At least 32 characters: `openssl rand -hex 32`. Unset, the feed is off |
+
+The feed lives at `/api/calendar.ics?token=<BUREAU_CALENDAR_TOKEN>` on your
+Bureau address, for example `https://bureau.example.com/api/calendar.ics?token=…`.
+Subscribe to that URL in your calendar app (in Google Calendar, _Add by URL_;
+in Apple Calendar, _File > New Calendar Subscription_).
+
+- Each scheduled or published post is one event, 15 minutes long, at its
+  publishing time. Drafts and unscheduled items are left out.
+- Every post keeps the same identity, so when you move it the event moves in
+  place rather than duplicating, and a post removed from the schedule disappears
+  from the calendar.
+- The feed is generated when it is requested, so it always shows the schedule
+  as it is then. Calendar apps decide how often to fetch it: Apple and Outlook
+  ask for hourly refreshes, and Google Calendar can take several hours.
+- The token is the only thing guarding the feed, and it is sent in the URL, so
+  anyone with the link can read the titles and previews of your posts. To revoke
+  it, change `BUREAU_CALENDAR_TOKEN` and subscribe again with the new link. The
+  feed is read-only and never changes the schedule.
+
+See [ADR 0007](docs/adr/0007-calendar-feed-with-a-secret-token.md) for why it
+uses a token rather than the sign-in.
+
 ## Deploying to Vercel
 
 Bureau deploys to [Vercel](https://vercel.com) as it is: `vercel.json` builds

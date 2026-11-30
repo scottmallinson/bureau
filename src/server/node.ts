@@ -45,7 +45,7 @@ export function serveBureau(
     });
   }
 
-  app.route('/', createApp(bureau, config.auth ?? null, integrations));
+  app.route('/', createApp(bureau, config.auth ?? null, integrations, config.calendarToken));
 
   // In production the built UI is served from the same origin as the API. In
   // development Vite serves it and proxies /api here.
