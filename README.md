@@ -30,10 +30,11 @@ assistant analyse the same numbers.
 - **Moving a story together.** With _Move related items too_ on, moving an
   article moves its scheduled social posts by the same amount.
 - **Analytics.** Totals (views, followers, engagements, engagement rate, email
-  opens, sign-ups), a per-platform breakdown, per-channel follower counts,
-  cross-platform story totals and a sortable per-post table with every metric.
-  The page polls for fresh metrics on a schedule you pick (off, 5 minutes, 15,
-  30 or an hour; 15 by default, kept in this browser) and shows when they were
+  opens, sign-ups), each compared with the equal-length period before the range
+  (the change and the delta), a per-platform breakdown, per-channel follower
+  counts, cross-platform story totals and a sortable per-post table with every
+  metric. The page polls for fresh metrics on a schedule you pick (off, 5 minutes,
+  15, 30 or an hour; 15 by default, kept in this browser) and shows when they were
   last updated. _Refresh metrics_ still fetches on demand. Polling pauses while
   the tab is hidden.
 - **AI analysis.** A read-only MCP server exposes the analytics, the schedule
@@ -253,15 +254,15 @@ Claude Code, add:
 }
 ```
 
-| Tool                     | Returns                                                              |
-| ------------------------ | -------------------------------------------------------------------- |
-| `get_analytics_summary`  | Overall totals and a one-line-per-platform summary, for a date range |
-| `get_platform_breakdown` | Per-platform totals with each channel's followers and their source   |
-| `list_post_metrics`      | Published items with metrics, filtered by platform and sorted        |
-| `get_post_analytics`     | One item, every item related to it, and the story's combined totals  |
-| `list_stories`           | Cross-platform stories ranked by views                               |
-| `get_schedule`           | Upcoming and unscheduled items with timing warnings and suggestions  |
-| `get_metrics_history`    | Follower, view and engagement snapshots over time                    |
+| Tool                     | Returns                                                                                                       |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------- |
+| `get_analytics_summary`  | Overall totals, a one-line-per-platform summary and, for a date range, the change against the previous period |
+| `get_platform_breakdown` | Per-platform totals with each channel's followers and their source                                            |
+| `list_post_metrics`      | Published items with metrics, filtered by platform and sorted                                                 |
+| `get_post_analytics`     | One item, every item related to it, and the story's combined totals                                           |
+| `list_stories`           | Cross-platform stories ranked by views                                                                        |
+| `get_schedule`           | Upcoming and unscheduled items with timing warnings and suggestions                                           |
+| `get_metrics_history`    | Follower, view and engagement snapshots over time                                                             |
 
 There is also a `performance_review` prompt that walks an assistant through a
 review of the last N days. All tools are read-only.

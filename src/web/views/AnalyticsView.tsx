@@ -1,10 +1,24 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import { viewsOf } from '../../core/analytics.js';
 import { PLATFORMS } from '../../core/platforms.js';
-import type { MetricKey, Platform, PlatformAnalytics, PostAnalytics } from '../../core/types.js';
+import type {
+  MetricChange,
+  MetricKey,
+  Platform,
+  PlatformAnalytics,
+  PostAnalytics,
+} from '../../core/types.js';
 import { api, type Analytics } from '../api.js';
 import { PlatformBadge, PlatformDot } from '../components/common.js';
-import { formatCount, formatDateTime, formatRate, formatWhole, relative } from '../format.js';
+import {
+  formatCount,
+  formatCountChange,
+  formatDateTime,
+  formatRate,
+  formatRateChange,
+  formatWhole,
+  relative,
+} from '../format.js';
 import { REFRESH_CHOICES, readRefreshMinutes, writeRefreshMinutes } from '../autoRefresh.js';
 import { useBureau } from '../state.js';
 
@@ -110,6 +124,8 @@ export function AnalyticsView() {
         <UpdatedLabel at={data.fetchedAt} />
         <span className="muted small">
           Followers are current; everything else counts items published in the range.
+          {data.summary.comparison &&
+            ' Changes compare with the same length of time just before the range.'}
         </span>
       </div>
 
@@ -118,6 +134,7 @@ export function AnalyticsView() {
           label="Views"
           value={formatCount(t.views)}
           hint="Page views on Ghost, views or impressions on social"
+          change={data.summary.comparison?.views}
         />
         <Tile
           label="Followers"
@@ -128,17 +145,26 @@ export function AnalyticsView() {
           label="Engagements"
           value={formatCount(t.engagements)}
           hint="Reactions, comments, shares, saves and clicks"
+          change={data.summary.comparison?.engagements}
         />
         <Tile
           label="Engagement rate"
           value={formatRate(t.engagementRate)}
           hint="Engagements per view"
+          change={data.summary.comparison?.engagementRate}
+          rate
         />
-        <Tile label="Published" value={formatWhole(t.posts)} hint="Items published in range" />
+        <Tile
+          label="Published"
+          value={formatWhole(t.posts)}
+          hint="Items published in range"
+          change={data.summary.comparison?.posts}
+        />
         <Tile
           label="Email opens"
           value={formatCount(t.emailOpens)}
           hint={`${formatWhole(t.signups)} sign-ups`}
+          change={data.summary.comparison?.emailOpens}
         />
       </section>
 
@@ -221,14 +247,38 @@ function UpdatedLabel({ at }: { at: string }) {
   );
 }
 
-function Tile({ label, value, hint }: { label: string; value: string; hint: string }) {
+function Tile({
+  label,
+  value,
+  hint,
+  change,
+  rate = false,
+}: {
+  label: string;
+  value: string;
+  hint: string;
+  change?: MetricChange;
+  rate?: boolean;
+}) {
   return (
     <div className="tile">
       <div className="tile-label">{label}</div>
       <div className="tile-value">{value}</div>
+      {change && (
+        <div className="tile-change">
+          <Change change={change} rate={rate} /> <span>vs previous period</span>
+        </div>
+      )}
       <div className="tile-hint">{hint}</div>
     </div>
   );
+}
+
+/** A change against the previous period. The sign carries the direction; colour only reinforces it. */
+function Change({ change, rate = false }: { change: MetricChange; rate?: boolean }) {
+  const direction = change.delta > 0 ? 'up' : change.delta < 0 ? 'down' : 'flat';
+  const text = rate ? formatRateChange(change.delta) : formatCountChange(change);
+  return <span className={`change ${direction}`}>{text}</span>;
 }
 
 /** One series (views), one hue; platform identity sits in the row label. */
@@ -301,7 +351,10 @@ function PlatformTable({ platforms }: { platforms: PlatformAnalytics[] }) {
             </td>
             <td className="num">{formatWhole(p.followers)}</td>
             <td className="num">{p.posts}</td>
-            <td className="num">{formatWhole(p.views)}</td>
+            <td className="num">
+              {formatWhole(p.views)}
+              {p.comparison?.views && <Change change={p.comparison.views} />}
+            </td>
             <td className="num">{formatWhole(p.engagements)}</td>
             <td className="num">{formatRate(p.engagementRate)}</td>
             <td className="num">{formatWhole(p.clicks)}</td>

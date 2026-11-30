@@ -156,10 +156,32 @@ export interface AnalyticsTotals {
   signups: number;
 }
 
+/** Totals that count what was published in a period, and so can be compared with the period before. */
+export type CountMetric =
+  'posts' | 'views' | 'engagements' | 'clicks' | 'followsGained' | 'emailOpens' | 'signups';
+
+/** Followers is absent on purpose: Bureau stores only the current count, not a history. */
+export type ComparedMetric = CountMetric | 'engagementRate';
+
+export interface MetricChange {
+  /** The value in the period being reported. */
+  current: number;
+  /** The value in the equivalent period before it. */
+  previous: number;
+  /** current minus previous. For engagementRate this is in rate points (0..1). */
+  delta: number;
+  /** Relative change, 0.25 for +25%. Absent when the previous period had none. */
+  change?: number;
+}
+
+export type TotalsComparison = Partial<Record<ComparedMetric, MetricChange>>;
+
 export interface PlatformAnalytics extends AnalyticsTotals {
   platform: Platform;
   channels: number;
   topItemId?: string;
+  /** Against the previous period. Absent when the report has no range to compare. */
+  comparison?: TotalsComparison;
 }
 
 export interface PostAnalytics {
@@ -183,6 +205,13 @@ export interface StoryAnalytics {
 export interface AnalyticsSummary {
   range: { from?: string; to?: string };
   totals: AnalyticsTotals;
+  /**
+   * The equivalent period before `range`: the same length, ending where the
+   * range starts. Absent when the range has no start (all time).
+   */
+  previousRange?: { from: string; to: string };
+  /** `totals` against the previous period. Absent when there is no previous range. */
+  comparison?: TotalsComparison;
   generatedAt: string;
 }
 

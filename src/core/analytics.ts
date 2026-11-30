@@ -3,7 +3,9 @@ import type {
   AnalyticsTotals,
   Channel,
   ChannelStats,
+  CountMetric,
   ItemMetrics,
+  MetricChange,
   NormalisedMetrics,
   Platform,
   PlatformAnalytics,
@@ -11,6 +13,7 @@ import type {
   QueueItem,
   Story,
   StoryAnalytics,
+  TotalsComparison,
 } from './types.js';
 
 /**
@@ -94,6 +97,73 @@ function inRange(item: QueueItem, from?: string, to?: string): boolean {
   return true;
 }
 
+/** Half-open, so an item published exactly at the start of the range is counted once, in the range. */
+function inPeriod(item: QueueItem, start: number, end: number): boolean {
+  if (item.status !== 'published' || !item.publishedAt) return false;
+  const at = Date.parse(item.publishedAt);
+  return at >= start && at < end;
+}
+
+/**
+ * The equivalent period before a range: the same length, ending where the
+ * range starts. Undefined for all-time reports, which have no start to look
+ * back from, and for ranges that do not run forwards.
+ */
+function previousWindow(
+  from: string | undefined,
+  to: string | undefined,
+  now: number,
+): { start: number; end: number } | undefined {
+  if (!from) return undefined;
+  const start = Date.parse(from);
+  const end = to ? Date.parse(to) : now;
+  const length = end - start;
+  if (!(length > 0)) return undefined;
+  return { start: start - length, end: start };
+}
+
+const COUNT_METRICS: CountMetric[] = [
+  'posts',
+  'views',
+  'engagements',
+  'clicks',
+  'followsGained',
+  'emailOpens',
+  'signups',
+];
+
+const round4 = (n: number) => Math.round(n * 10000) / 10000;
+
+function changeOf(current: number, previous: number): MetricChange {
+  const change: MetricChange = { current, previous, delta: current - previous };
+  if (previous > 0) change.change = round4((current - previous) / previous);
+  return change;
+}
+
+/**
+ * Compares two periods' totals. Counts get an absolute delta and a relative
+ * change; the engagement rate gets its delta in rate points, with no relative
+ * change because a rate is already a ratio. Followers are left out: Bureau
+ * holds only the current count.
+ */
+export function compareTotals(
+  current: AnalyticsTotals,
+  previous: AnalyticsTotals,
+): TotalsComparison {
+  const comparison: TotalsComparison = {};
+  for (const key of COUNT_METRICS) {
+    comparison[key] = changeOf(current[key], previous[key]);
+  }
+  if (current.engagementRate !== undefined && previous.engagementRate !== undefined) {
+    comparison.engagementRate = {
+      current: current.engagementRate,
+      previous: previous.engagementRate,
+      delta: round4(current.engagementRate - previous.engagementRate),
+    };
+  }
+  return comparison;
+}
+
 export function buildAnalytics(input: AnalyticsInput): AnalyticsReport {
   const metricsById = new Map(input.metrics.map((m) => [m.itemId, m]));
   const storyOf = new Map<string, Story>();
@@ -101,7 +171,12 @@ export function buildAnalytics(input: AnalyticsInput): AnalyticsReport {
     for (const id of story.itemIds) storyOf.set(id, story);
   }
 
+  const now = Date.now();
   const published = input.items.filter((item) => inRange(item, input.from, input.to));
+  const prior = previousWindow(input.from, input.to, now);
+  const previousPublished = prior
+    ? input.items.filter((item) => inPeriod(item, prior.start, prior.end))
+    : [];
 
   const posts: PostAnalytics[] = published.map((item) => {
     const entry = metricsById.get(item.id);
@@ -151,6 +226,20 @@ export function buildAnalytics(input: AnalyticsInput): AnalyticsReport {
     if (!entry.topItemId) entry.topItemId = post.item.id;
   }
 
+  const previousOverall = emptyTotals();
+  const previousByPlatform = new Map<Platform, AnalyticsTotals>();
+  for (const item of previousPublished) {
+    const metrics = metricsById.get(item.id)?.metrics ?? {};
+    addPost(previousOverall, metrics);
+    const platform = channelPlatform.get(item.channelId) ?? item.platform;
+    let entry = previousByPlatform.get(platform);
+    if (!entry) {
+      entry = emptyTotals();
+      previousByPlatform.set(platform, entry);
+    }
+    addPost(entry, metrics);
+  }
+
   const stories: StoryAnalytics[] = [];
   for (const story of input.stories ?? []) {
     const members = posts.filter((post) => post.storyId === story.id);
@@ -173,12 +262,26 @@ export function buildAnalytics(input: AnalyticsInput): AnalyticsReport {
   if (input.from) range.from = input.from;
   if (input.to) range.to = input.to;
 
-  return {
-    summary: { range, totals: finish(overall), generatedAt: new Date().toISOString() },
-    platforms: [...byPlatform.values()]
-      .map((entry) => finish(entry) as PlatformAnalytics)
-      .sort((a, b) => b.views - a.views),
-    posts,
-    stories,
-  };
+  const totals = finish(overall);
+  const summary: AnalyticsSummary = { range, totals, generatedAt: new Date(now).toISOString() };
+  if (prior) {
+    summary.previousRange = {
+      from: new Date(prior.start).toISOString(),
+      to: new Date(prior.end).toISOString(),
+    };
+    summary.comparison = compareTotals(totals, finish(previousOverall));
+  }
+
+  const platforms = [...byPlatform.values()]
+    .map((entry) => {
+      const platform = finish(entry) as PlatformAnalytics;
+      if (prior) {
+        const before = finish(previousByPlatform.get(platform.platform) ?? emptyTotals());
+        platform.comparison = compareTotals(platform, before);
+      }
+      return platform;
+    })
+    .sort((a, b) => b.views - a.views);
+
+  return { summary, platforms, posts, stories };
 }

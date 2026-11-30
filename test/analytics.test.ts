@@ -118,3 +118,78 @@ describe('buildAnalytics', () => {
     expect(posts.map((p) => p.item.id)).toEqual(['buffer:1', 'ghost:1', 'buffer:2']);
   });
 });
+
+describe('previous-period comparison', () => {
+  // Current: 2 Feb posts (views 5000). Previous: the 1 Jan post (views 500), in the
+  // 50 days before the range starts.
+  const range = { from: '2026-01-02T00:00:00Z', to: '2026-02-21T00:00:00Z' };
+
+  it('reports the equivalent period before the range, of the same length', () => {
+    const { summary } = buildAnalytics({ ...input, ...range });
+    expect(summary.previousRange).toEqual({
+      from: new Date(Date.parse(range.from) - 50 * 86_400_000).toISOString(),
+      to: range.from.replace('Z', '.000Z'),
+    });
+  });
+
+  it('compares each count with an absolute delta and a relative change', () => {
+    const { summary } = buildAnalytics({ ...input, ...range });
+    expect(summary.comparison).toMatchObject({
+      posts: { current: 2, previous: 1, delta: 1, change: 1 },
+      views: { current: 5000, previous: 500, delta: 4500, change: 9 },
+      engagements: { current: 140, previous: 5, delta: 135, change: 27 },
+      clicks: { current: 40, previous: 0, delta: 40 },
+      followsGained: { current: 5, previous: 0, delta: 5 },
+      emailOpens: { current: 600, previous: 0, delta: 600 },
+      signups: { current: 3, previous: 0, delta: 3 },
+    });
+  });
+
+  it('leaves the relative change out where the previous period had none', () => {
+    const { summary } = buildAnalytics({ ...input, ...range });
+    expect(summary.comparison!.clicks).not.toHaveProperty('change');
+    expect(summary.comparison!.emailOpens).not.toHaveProperty('change');
+  });
+
+  it('compares the engagement rate in rate points', () => {
+    const { summary } = buildAnalytics({ ...input, ...range });
+    const rate = summary.comparison!.engagementRate!;
+    expect(rate.current).toBeCloseTo(140 / 5000, 4);
+    expect(rate.previous).toBeCloseTo(5 / 500, 4);
+    expect(rate.delta).toBeCloseTo(140 / 5000 - 5 / 500, 4);
+    expect(rate).not.toHaveProperty('change');
+  });
+
+  it('counts an item published exactly at the start of the range once, in the range', () => {
+    const { summary } = buildAnalytics({
+      ...input,
+      from: '2026-02-20T08:00:00Z',
+      to: '2026-02-20T12:00:00Z',
+    });
+    expect(summary.totals.posts).toBe(2);
+    expect(summary.comparison!.posts!.previous).toBe(0);
+    expect(summary.comparison!.views!.previous).toBe(0);
+  });
+
+  it('compares each platform, showing a decline where a platform had posts before', () => {
+    const { platforms } = buildAnalytics({ ...input, ...range });
+    const byPlatform = Object.fromEntries(platforms.map((p) => [p.platform, p]));
+    expect(byPlatform.bluesky!.comparison).toMatchObject({
+      posts: { current: 0, previous: 1, delta: -1, change: -1 },
+      views: { current: 0, previous: 500, delta: -500, change: -1 },
+    });
+    expect(byPlatform.linkedin!.comparison!.views).toMatchObject({
+      current: 4000,
+      previous: 0,
+      delta: 4000,
+    });
+    expect(byPlatform.linkedin!.comparison!.views).not.toHaveProperty('change');
+  });
+
+  it('has no comparison for all-time totals, which have no start to look back from', () => {
+    const { summary, platforms } = buildAnalytics(input);
+    expect(summary.previousRange).toBeUndefined();
+    expect(summary.comparison).toBeUndefined();
+    expect(platforms.every((p) => p.comparison === undefined)).toBe(true);
+  });
+});
