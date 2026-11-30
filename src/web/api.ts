@@ -18,7 +18,12 @@ export interface Overview {
   suggestions: RelationshipSuggestion[];
 }
 
-export type Analytics = AnalyticsReport & { channels: Channel[]; stats: ChannelStats[] };
+/** `fetchedAt` is when the providers' metrics were last read, not when this request ran. */
+export type Analytics = AnalyticsReport & {
+  channels: Channel[];
+  stats: ChannelStats[];
+  fetchedAt: string;
+};
 
 export interface RescheduleResult {
   changes: ScheduleChange[];

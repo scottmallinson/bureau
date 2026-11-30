@@ -17,7 +17,9 @@ import {
   formatRate,
   formatRateChange,
   formatWhole,
+  relative,
 } from '../format.js';
+import { REFRESH_CHOICES, readRefreshMinutes, writeRefreshMinutes } from '../autoRefresh.js';
 import { useBureau } from '../state.js';
 
 const RANGES = [
@@ -50,6 +52,7 @@ export function AnalyticsView() {
   const [days, setDays] = useState(30);
   const [data, setData] = useState<Analytics>();
   const [loading, setLoading] = useState(false);
+  const [refreshMinutes, setRefreshMinutes] = useState(readRefreshMinutes);
 
   const load = useCallback(
     async (refresh = false) => {
@@ -69,6 +72,22 @@ export function AnalyticsView() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  // Scheduled polls force a provider fetch: the server's own cache is shorter
+  // than a poll interval, so a plain read would often return the cached copy.
+  // Hidden tabs skip their ticks rather than spend API calls nobody sees.
+  useEffect(() => {
+    if (!refreshMinutes) return;
+    const timer = setInterval(() => {
+      if (document.visibilityState === 'visible') void load(true);
+    }, refreshMinutes * 60_000);
+    return () => clearInterval(timer);
+  }, [refreshMinutes, load]);
+
+  const changeRefresh = (minutes: number) => {
+    writeRefreshMinutes(minutes);
+    setRefreshMinutes(minutes);
+  };
 
   if (!data)
     return <p className="muted pad">{loading ? 'Loading analytics…' : 'No analytics yet.'}</p>;
@@ -91,6 +110,18 @@ export function AnalyticsView() {
         <button onClick={() => void load(true)} disabled={loading}>
           {loading ? 'Refreshing…' : 'Refresh metrics'}
         </button>
+        <select
+          aria-label="Auto-refresh schedule"
+          value={refreshMinutes}
+          onChange={(e) => changeRefresh(Number(e.target.value))}
+        >
+          {REFRESH_CHOICES.map((choice) => (
+            <option key={choice.minutes} value={choice.minutes}>
+              {choice.label}
+            </option>
+          ))}
+        </select>
+        <UpdatedLabel at={data.fetchedAt} />
         <span className="muted small">
           Followers are current; everything else counts items published in the range.
           {data.summary.comparison &&
@@ -199,6 +230,20 @@ export function AnalyticsView() {
         <PostTable posts={data.posts} />
       </section>
     </div>
+  );
+}
+
+/** "Updated 3 minutes ago", re-rendered every 30 seconds so it never goes stale on screen. */
+function UpdatedLabel({ at }: { at: string }) {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(timer);
+  }, []);
+  return (
+    <span className="muted small" title={formatDateTime(at)}>
+      Updated {relative(at, now)}
+    </span>
   );
 }
 

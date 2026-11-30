@@ -316,7 +316,7 @@ export class Bureau {
 
   private async metrics(
     refresh: boolean,
-  ): Promise<{ metrics: ItemMetrics[]; stats: ChannelStats[] }> {
+  ): Promise<{ metrics: ItemMetrics[]; stats: ChannelStats[]; fetchedAt: string }> {
     const { items, channels } = await this.load();
     const providers = await this.providers();
     await this.seedDemoFollowers();
@@ -368,7 +368,11 @@ export class Bureau {
       });
     }
 
-    return { metrics: this.metricsCache.metrics, stats };
+    return {
+      metrics: this.metricsCache.metrics,
+      stats,
+      fetchedAt: new Date(this.metricsCache.at).toISOString(),
+    };
   }
 
   private async seedDemoFollowers(): Promise<void> {
@@ -389,9 +393,9 @@ export class Bureau {
 
   async analytics(
     options: { from?: string; to?: string; refresh?: boolean } = {},
-  ): Promise<AnalyticsReport & { channels: Channel[]; stats: ChannelStats[] }> {
+  ): Promise<AnalyticsReport & { channels: Channel[]; stats: ChannelStats[]; fetchedAt: string }> {
     const overview = await this.overview();
-    const { metrics, stats } = await this.metrics(options.refresh ?? false);
+    const { metrics, stats, fetchedAt } = await this.metrics(options.refresh ?? false);
     const input: Parameters<typeof buildAnalytics>[0] = {
       items: overview.items,
       metrics,
@@ -401,7 +405,7 @@ export class Bureau {
     };
     if (options.from) input.from = options.from;
     if (options.to) input.to = options.to;
-    return { ...buildAnalytics(input), channels: overview.channels, stats };
+    return { ...buildAnalytics(input), channels: overview.channels, stats, fetchedAt };
   }
 
   /** Follower and reach history from stored snapshots, oldest first. */

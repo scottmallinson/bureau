@@ -33,7 +33,10 @@ assistant analyse the same numbers.
   opens, sign-ups), each compared with the equal-length period before the range
   (the change and the delta), a per-platform breakdown, per-channel follower
   counts, cross-platform story totals and a sortable per-post table with every
-  metric.
+  metric. The page polls for fresh metrics on a schedule you pick (off, 5 minutes,
+  15, 30 or an hour; 15 by default, kept in this browser) and shows when they were
+  last updated. _Refresh metrics_ still fetches on demand. Polling pauses while
+  the tab is hidden.
 - **AI analysis.** A read-only MCP server exposes the analytics, the schedule
   and the relationships to any MCP client.
 - **Web or desktop.** Host it (on Vercel, say) or install it on macOS or
@@ -288,7 +291,7 @@ The JSON API, for reference:
 | `POST`   | `/api/relationships`                  | `{ "itemIds": [...] }`                                       |
 | `DELETE` | `/api/relationships/:id`              | Removes a manual link or rejects a detected one              |
 | `PUT`    | `/api/channels/:id/followers`         | `{ "followers": number \| null }`                            |
-| `GET`    | `/api/analytics`                      | `?from=&to=&refresh=1`                                       |
+| `GET`    | `/api/analytics`                      | `?from=&to=&refresh=1`; adds `fetchedAt`                     |
 | `GET`    | `/api/analytics/history`              | Snapshots                                                    |
 | `GET`    | `/api/changes`                        | Recent schedule changes                                      |
 | `GET`    | `/api/settings/integrations`          | Where Ghost and Buffer are configured; no keys               |

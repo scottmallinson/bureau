@@ -71,9 +71,11 @@ describe('HTTP API', () => {
     const body = (await res.json()) as {
       summary: { range: { from: string } };
       platforms: unknown[];
+      fetchedAt: string;
     };
     expect(body.summary.range.from).toBe('2026-02-20T00:00:00Z');
     expect(body.platforms.length).toBeGreaterThan(1);
+    expect(Number.isNaN(Date.parse(body.fetchedAt))).toBe(false);
   });
 
   it('compares a range with the period before it, and not all-time totals', async () => {
