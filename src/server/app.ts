@@ -1,8 +1,18 @@
+import { createHash, timingSafeEqual } from 'node:crypto';
 import { Hono, type Context } from 'hono';
 import { HTTPException } from 'hono/http-exception';
+import { buildCalendar } from '../core/calendar.js';
 import { createAuth, type AuthConfig } from './auth.js';
 import { Bureau, BureauError, errorStatus } from './bureau.js';
 import type { IntegrationInput, Integrations } from './integrations.js';
+
+/** Compares digests, so the check takes the same time whatever the guess. */
+function tokenMatches(given: string | undefined, expected: string): boolean {
+  if (!given) return false;
+  const a = createHash('sha256').update(given).digest();
+  const b = createHash('sha256').update(expected).digest();
+  return timingSafeEqual(a, b);
+}
 
 function integrationId(id: string): 'ghost' | 'buffer' {
   if (id !== 'ghost' && id !== 'buffer') throw new BureauError(`Unknown integration ${id}`, 404);
@@ -22,6 +32,7 @@ export function createApi(
   bureau: Bureau,
   auth: AuthConfig | null,
   integrations?: Integrations,
+  calendarToken?: string,
 ): Hono {
   const api = new Hono();
   const guard = createAuth(auth);
@@ -34,6 +45,28 @@ export function createApi(
 
   // Better Auth checks the origin of its own routes; these guard Bureau's.
   api.on(['GET', 'POST'], '/auth/*', guard.handler);
+
+  // Calendar apps cannot sign in, so the feed answers on its own secret token
+  // instead. It is registered before the session guard below, which therefore
+  // never runs for it.
+  api.get('/calendar.ics', async (c) => {
+    if (!calendarToken) {
+      return c.json(
+        { error: 'The calendar feed is off. Set BUREAU_CALENDAR_TOKEN to turn it on.' },
+        404,
+      );
+    }
+    if (!tokenMatches(c.req.query('token'), calendarToken)) {
+      return c.json({ error: 'Unknown calendar token' }, 401);
+    }
+    const { items } = await bureau.overview();
+    return c.body(buildCalendar(items, { now: new Date() }), 200, {
+      'Content-Type': 'text/calendar; charset=utf-8',
+      'Content-Disposition': 'inline; filename="bureau.ics"',
+      'Cache-Control': 'no-cache',
+    });
+  });
+
   api.use('*', guard.sameOrigin, guard.requireSession);
 
   api.get('/health', (c) => c.json({ ok: true }));
@@ -128,8 +161,9 @@ export function createApp(
   bureau: Bureau,
   auth: AuthConfig | null,
   integrations?: Integrations,
+  calendarToken?: string,
 ): Hono {
   const app = new Hono();
-  app.route('/api', createApi(bureau, auth, integrations));
+  app.route('/api', createApi(bureau, auth, integrations, calendarToken));
   return app;
 }

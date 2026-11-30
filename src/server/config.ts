@@ -33,6 +33,8 @@ export interface Config {
   forceMock: boolean;
   /** How far back to load published items, in days. */
   historyDays: number;
+  /** Secret that unlocks the calendar feed at `/api/calendar.ics`. Absent turns the feed off. */
+  calendarToken?: string;
 }
 
 /**
@@ -73,6 +75,16 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const auth = loadAuth(env);
   if (auth) config.auth = auth;
 
+  const calendarToken = env.BUREAU_CALENDAR_TOKEN ?? '';
+  if (calendarToken) {
+    if (calendarToken.length < MIN_CALENDAR_TOKEN) {
+      throw new Error(
+        `BUREAU_CALENDAR_TOKEN must be at least ${MIN_CALENDAR_TOKEN} characters (try: openssl rand -hex 32)`,
+      );
+    }
+    config.calendarToken = calendarToken;
+  }
+
   return config;
 }
 
@@ -97,6 +109,7 @@ function loadStore(env: NodeJS.ProcessEnv): Config['store'] {
 }
 
 const MIN_SECRET = 32;
+const MIN_CALENDAR_TOKEN = 32;
 
 const PROVIDER_ENV: Record<ProviderName, string> = {
   google: 'GOOGLE',

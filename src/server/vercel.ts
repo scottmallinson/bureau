@@ -29,5 +29,5 @@ export function createVercelApp(env: NodeJS.ProcessEnv = process.env): Hono {
     return unavailable('no sign-in provider is configured, and a deployment is public');
   }
   const { bureau, integrations } = createServices(config);
-  return createApp(bureau, config.auth, integrations);
+  return createApp(bureau, config.auth, integrations, config.calendarToken);
 }
