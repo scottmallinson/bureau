@@ -42,6 +42,11 @@ export function readRefreshMinutes(): number {
   }
 }
 
+/** True when a scheduled refresh is due: auto-refresh is on and `minutes` have passed since `lastLoaded`. */
+export function isRefreshDue(lastLoaded: number, now: number, minutes: number): boolean {
+  return minutes > 0 && now - lastLoaded >= minutes * 60_000;
+}
+
 export function writeRefreshMinutes(minutes: number): void {
   try {
     storage()?.setItem(KEY, String(minutes));
