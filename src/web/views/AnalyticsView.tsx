@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { viewsOf } from '../../core/analytics.js';
 import { PLATFORMS } from '../../core/platforms.js';
 import type {
@@ -19,7 +19,12 @@ import {
   formatWhole,
   relative,
 } from '../format.js';
-import { REFRESH_CHOICES, readRefreshMinutes, writeRefreshMinutes } from '../autoRefresh.js';
+import {
+  isRefreshDue,
+  REFRESH_CHOICES,
+  readRefreshMinutes,
+  writeRefreshMinutes,
+} from '../autoRefresh.js';
 import { useBureau } from '../state.js';
 
 const RANGES = [
@@ -53,6 +58,7 @@ export function AnalyticsView() {
   const [data, setData] = useState<Analytics>();
   const [loading, setLoading] = useState(false);
   const [refreshMinutes, setRefreshMinutes] = useState(readRefreshMinutes);
+  const loadedAt = useRef(0);
 
   const load = useCallback(
     async (refresh = false) => {
@@ -60,6 +66,7 @@ export function AnalyticsView() {
       try {
         const from = days ? new Date(Date.now() - days * 86_400_000).toISOString() : undefined;
         setData(await api.analytics({ ...(from ? { from } : {}), refresh }));
+        loadedAt.current = Date.now();
       } catch (e) {
         notify({ tone: 'error', message: (e as Error).message });
       } finally {
@@ -75,13 +82,27 @@ export function AnalyticsView() {
 
   // Scheduled polls force a provider fetch: the server's own cache is shorter
   // than a poll interval, so a plain read would often return the cached copy.
-  // Hidden tabs skip their ticks rather than spend API calls nobody sees.
+  // Hidden windows (a minimised desktop app, a background tab) skip their
+  // ticks rather than spend API calls nobody sees, so when the page comes back
+  // it refreshes at once if the data is older than the interval.
   useEffect(() => {
     if (!refreshMinutes) return;
     const timer = setInterval(() => {
       if (document.visibilityState === 'visible') void load(true);
     }, refreshMinutes * 60_000);
-    return () => clearInterval(timer);
+    const onVisible = () => {
+      if (
+        document.visibilityState === 'visible' &&
+        isRefreshDue(loadedAt.current, Date.now(), refreshMinutes)
+      ) {
+        void load(true);
+      }
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
   }, [refreshMinutes, load]);
 
   const changeRefresh = (minutes: number) => {

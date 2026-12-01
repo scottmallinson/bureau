@@ -36,7 +36,9 @@ assistant analyse the same numbers.
   metric. The page polls for fresh metrics on a schedule you pick (off, 5 minutes,
   15, 30 or an hour; 15 by default, kept in this browser) and shows when they were
   last updated. _Refresh metrics_ still fetches on demand. Polling pauses while
-  the tab is hidden.
+  the window is hidden, such as a minimised desktop app or a background tab, and
+  the page refreshes as soon as it is visible again if the data is older than
+  the interval.
 - **AI analysis.** A read-only MCP server exposes the analytics, the schedule
   and the relationships to any MCP client.
 - **Web or desktop.** Host it (on Vercel, say) or install it on macOS or

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   DEFAULT_REFRESH_MINUTES,
+  isRefreshDue,
   parseRefreshMinutes,
   readRefreshMinutes,
   writeRefreshMinutes,
@@ -22,6 +23,20 @@ function fakeStorage(values: Record<string, string> = {}) {
   };
   return data;
 }
+
+describe('analytics auto-refresh due check', () => {
+  const HOUR = 3_600_000;
+
+  it('is due once the interval has passed since the last load', () => {
+    expect(isRefreshDue(0, 2 * HOUR, 60)).toBe(true);
+    expect(isRefreshDue(HOUR, HOUR + HOUR - 1, 60)).toBe(false);
+    expect(isRefreshDue(HOUR, HOUR + HOUR, 60)).toBe(true);
+  });
+
+  it('is never due when auto-refresh is off', () => {
+    expect(isRefreshDue(0, 10 * HOUR, 0)).toBe(false);
+  });
+});
 
 describe('analytics auto-refresh preference', () => {
   it('accepts only the offered intervals', () => {
