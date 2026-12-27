@@ -33,6 +33,7 @@ import {
   toLocalInput,
 } from '../format.js';
 import { useBureau } from '../state.js';
+import { compareTimes } from '../../core/order.js';
 
 /** Drop where the pointer is; fall back to overlap for keyboard dragging. */
 const collisionDetection: CollisionDetection = (args) => {
@@ -457,7 +458,7 @@ function QueueList({
   const channels = new Map((overview?.channels ?? []).map((c) => [c.id, c]));
   const queue = items
     .filter((item) => item.status !== 'published')
-    .sort((a, b) => (a.scheduledAt ?? '9').localeCompare(b.scheduledAt ?? '9'));
+    .sort((a, b) => compareTimes(a.scheduledAt, b.scheduledAt));
 
   return (
     <div className="queue">

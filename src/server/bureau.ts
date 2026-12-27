@@ -1,3 +1,4 @@
+import { compareTimes } from '../core/order.js';
 import { buildAnalytics, engagementsOf, viewsOf, type AnalyticsReport } from '../core/analytics.js';
 import { buildStories, detectLinks, pairKey, suggestLinks } from '../core/relationships.js';
 import type {
@@ -176,7 +177,7 @@ export class Bureau {
       channels: results.flatMap((r) => r.channels),
       items: results
         .flatMap((r) => r.items)
-        .sort((a, b) => (a.scheduledAt ?? '9999').localeCompare(b.scheduledAt ?? '9999')),
+        .sort((a, b) => compareTimes(a.scheduledAt, b.scheduledAt)),
     };
     // Only cache a read that still matches the providers in use.
     if (this.current === providers) this.itemsCache = { at: Date.now(), value };
