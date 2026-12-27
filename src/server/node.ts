@@ -55,7 +55,7 @@ export function serveBureau(
       }
       await next();
     });
-  } else if (!config.auth) {
+  } else {
     // Without a login, anyone who can reach the port can read and change the
     // schedule, so answer only to loopback names. Checking the name, not the
     // port, lets Vite's dev proxy through (it keeps the browser's Host).
@@ -65,7 +65,7 @@ export function serveBureau(
     });
   }
 
-  app.route('/', createApp(bureau, config.auth ?? null, integrations));
+  app.route('/', createApp(bureau, integrations));
 
   // In production the built UI is served from the same origin as the API. In
   // development Vite serves it and proxies /api here.

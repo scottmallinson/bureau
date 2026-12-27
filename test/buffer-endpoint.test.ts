@@ -32,7 +32,7 @@ async function setup(env: NodeJS.ProcessEnv = {}) {
     [new MockGhostProvider(storage), new MockBufferProvider(storage)],
     storage,
   );
-  return { app: createApp(bureau, null, integrations), integrations, api, dataDir };
+  return { app: createApp(bureau, integrations), integrations, api, dataDir };
 }
 
 const json = (body: unknown) => ({

@@ -86,7 +86,7 @@ function httpUrl(value: string, field: string): string {
  * and Settings shows it as such. An integration the environment leaves out
  * uses what was saved in Settings, and falls back to demo data when nothing
  * was. Saved settings live in the same storage as the rest of Bureau's state
- * (`data/settings.json`, Redis, or the desktop app's data folder), so they
+ * (`data/settings.json`, or the desktop app's data folder), so they
  * survive restarts and every server instance sees them.
  */
 export class Integrations {

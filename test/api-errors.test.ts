@@ -12,7 +12,7 @@ async function appWith(overview: () => Promise<never>) {
     storage,
   );
   bureau.overview = overview;
-  return createApp(bureau, null);
+  return createApp(bureau);
 }
 
 describe('API errors', () => {

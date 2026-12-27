@@ -41,8 +41,8 @@ assistant analyse the same numbers.
   the interval.
 - **AI analysis.** A read-only MCP server exposes the analytics, the schedule
   and the relationships to any MCP client.
-- **Web or desktop.** Host it (on Vercel, say) or install it on macOS or
-  Windows, where it keeps itself up to date.
+- **Desktop.** Install it on macOS or Windows, where it keeps itself up to
+  date. It runs entirely on your machine: there is no hosted version.
 
 Editing an item's content is deliberately out of scope: Bureau only adds,
 changes or removes publishing times.
@@ -72,7 +72,7 @@ npm start          # UI and API on http://localhost:8787
 Open **Settings** in Bureau and enter each service's details; _Test connection_
 checks them before you save. Each integration is independent: connect one and
 the other stays on demo data. Keys are kept with Bureau's other state (in
-`data/settings.json`, in Redis, or in the desktop app's data folder, where
+`data/settings.json`, or in the desktop app's data folder, where
 they are encrypted with the system keychain) and are never sent back to the
 browser once saved.
 
@@ -106,76 +106,6 @@ How each service maps onto Bureau:
   channels are the exception: Bureau reads the count from the instance their
   profile link points at, which needs no token. For everything else, enter the
   count on the _Analytics_ page; Bureau records when you did.
-
-## Signing in
-
-Bureau can move your scheduled posts, so anywhere but your own machine it asks
-you to sign in with Google, GitHub, Microsoft or LinkedIn, using
-[Better Auth](https://www.better-auth.com). Only the verified email addresses
-you list get in; anyone else who signs in with one of those providers is
-turned away.
-
-| Variable                                         | What it is                                                                                            |
-| ------------------------------------------------ | ----------------------------------------------------------------------------------------------------- |
-| `BUREAU_ALLOWED_EMAILS`                          | Comma-separated addresses allowed in. The provider must report the address as verified                |
-| `BETTER_AUTH_SECRET`                             | At least 32 random characters that encrypt session cookies: `openssl rand -base64 32`                 |
-| `BETTER_AUTH_URL`                                | Where Bureau is served, e.g. `https://bureau.example.com` (`http://localhost:5173` for `npm run dev`) |
-| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`       | From a Google Cloud OAuth client (web application)                                                    |
-| `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`       | From a GitHub OAuth app                                                                               |
-| `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET` | From a Microsoft Entra app registration; `MICROSOFT_TENANT_ID` narrows it to one tenant (`common`)    |
-| `LINKEDIN_CLIENT_ID`, `LINKEDIN_CLIENT_SECRET`   | From a LinkedIn app with _Sign In with LinkedIn using OpenID Connect_                                 |
-| `BUREAU_SESSION_DAYS`                            | How long a sign-in lasts (7)                                                                          |
-
-Configure any of the providers; each one you set gets a button on the sign-in
-page. Register `<BETTER_AUTH_URL>/api/auth/callback/<provider>` as the
-redirect URL with each, where `<provider>` is `google`, `github`,
-`microsoft` or `linkedin`.
-
-Bureau has no database, so sessions are stateless: they live in encrypted
-cookies, which works on serverless hosts too. Every API route except
-`/api/health`, `/api/session` and Better Auth's own `/api/auth/*` needs one.
-Changing `BETTER_AUTH_SECRET` signs out every browser.
-
-With no provider configured, the server listens on `127.0.0.1` only and
-refuses to start if `HOST` points anywhere else. A provider without an
-allowlist or a strong secret stops it from starting. The MCP server needs no
-sign-in: it talks over stdio to a client on the same machine. See
-[ADR 0003](docs/adr/0003-single-owner-sign-in.md) for the reasoning.
-
-## Deploying to Vercel
-
-Bureau deploys to [Vercel](https://vercel.com) as it is: `vercel.json` builds
-the UI as static files and serves the API from one Vercel Function
-(`api/index.js`, which wraps the compiled Hono app).
-
-1. Import the repository as a new Vercel project. Leave the framework preset
-   alone: `vercel.json` sets the build command and output directory.
-2. Add a Redis database: _Storage_ (or the Marketplace) > _Upstash_ >
-   _Upstash for Redis_, connected to the project. A function has no writable
-   disk, so Bureau keeps its links, follower counts and snapshots there
-   instead of in `data/`. The free plan is plenty.
-3. Set the [sign-in](#signing-in) variables, with `BETTER_AUTH_URL` set to the
-   deployment's URL (e.g. `https://bureau.vercel.app`), and register
-   `<BETTER_AUTH_URL>/api/auth/callback/<provider>` with each provider.
-4. Add the Ghost and Buffer variables from
-   [Connecting Ghost and Buffer](#connecting-ghost-and-buffer), or leave them
-   out to try it on demo data, then deploy.
-
-`vercel.json` skips downloading Electron during the install: the desktop app's
-build tools are development dependencies the web deployment never runs.
-
-A deployment is public, so until sign-in and a database are configured the API
-answers every request with 503 and the function logs say what is missing.
-
-| Variable                               | What it is                                                                       |
-| -------------------------------------- | -------------------------------------------------------------------------------- |
-| `KV_REST_API_URL`, `KV_REST_API_TOKEN` | Set by the Upstash integration. Bureau also reads `UPSTASH_REDIS_REST_URL/TOKEN` |
-| `BUREAU_REDIS_PREFIX`                  | Put before every key (`bureau:`), so previews or two sites can share a database  |
-
-The same variables work anywhere: set them in `.env` and the local server and
-the MCP server use the Redis database instead of `data/`, which lets an
-assistant analyse the deployed Bureau's numbers from your machine. See
-[ADR 0004](docs/adr/0004-vercel-and-redis-storage.md) for the reasoning.
 
 ## Desktop app
 
@@ -243,7 +173,8 @@ See [ADR 0005](docs/adr/0005-desktop-app.md).
 ## AI analysis over MCP
 
 `npm run mcp` (after `npm run build`) starts the MCP server on stdio, against
-the same configuration and storage (`data/` or Redis) as the web app. For Claude Desktop or
+the same configuration and data folder (`data/`, or `BUREAU_DATA_DIR`) as
+`npm run dev`. For Claude Desktop or
 Claude Code, add:
 
 ```json
@@ -275,7 +206,6 @@ review of the last N days. All tools are read-only.
 ```
 src/core/     Domain types, relationship detection, analytics (shared by everything)
 src/server/   Bureau service, Ghost/Buffer providers, mock providers, JSON API (Hono)
-api/          Vercel Function entry point over the compiled server
 src/mcp/      MCP server over the same Bureau service
 src/web/      React UI (Vite, dnd-kit)
 src/desktop/  Electron app: runs the server in-process, window, updates
@@ -287,8 +217,6 @@ The JSON API, for reference:
 
 | Method   | Path                                  | Body                                                         |
 | -------- | ------------------------------------- | ------------------------------------------------------------ |
-| `GET`    | `/api/session`                        | Whether sign-in is needed, providers, the user               |
-| `*`      | `/api/auth/*`                         | Better Auth: sign-in, OAuth callbacks, sign-out              |
 | `GET`    | `/api/overview`                       | Channels, items, stories, suggestions                        |
 | `PUT`    | `/api/items/:id/schedule`             | `{ "scheduledAt": iso \| null, "cascade": bool }`            |
 | `POST`   | `/api/relationships`                  | `{ "itemIds": [...] }`                                       |
