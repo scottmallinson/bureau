@@ -29,6 +29,8 @@ export interface Config {
   forceMock: boolean;
   /** How far back to load published items, in days. */
   historyDays: number;
+  /** Unlocks the calendar feed at `/api/calendar.ics`. Absent leaves the feed off. */
+  calendarToken?: string;
 }
 
 /**
@@ -66,5 +68,17 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     };
   }
 
+  const calendarToken = env.BUREAU_CALENDAR_TOKEN ?? '';
+  if (calendarToken) {
+    if (calendarToken.length < MIN_CALENDAR_TOKEN) {
+      throw new Error(
+        `BUREAU_CALENDAR_TOKEN must be at least ${MIN_CALENDAR_TOKEN} characters (try: openssl rand -hex 32)`,
+      );
+    }
+    config.calendarToken = calendarToken;
+  }
+
   return config;
 }
+
+const MIN_CALENDAR_TOKEN = 32;

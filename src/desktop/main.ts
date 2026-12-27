@@ -1,10 +1,12 @@
 import { app, BrowserWindow, ipcMain, Menu, nativeTheme, net, safeStorage, shell } from 'electron';
 import electronUpdater from 'electron-updater';
+import { randomBytes } from 'node:crypto';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { loadConfig } from '../server/config.js';
+import { loadConfig, type Config } from '../server/config.js';
 import type { SecretBox } from '../server/integrations.js';
-import { serveBureau } from '../server/node.js';
+import { serveBureau, type ServeOptions } from '../server/node.js';
 import type { UpdateState } from '../core/updates.js';
 import { isDispatchComposeLink } from '../core/dispatch.js';
 import { UPDATE_CHANNELS } from './updates.js';
@@ -188,24 +190,54 @@ function createWindow(): void {
   void window.loadURL(`${origin}/`);
 }
 
+/**
+ * The port the app's API keeps when it can, so a calendar app's subscription
+ * keeps working from one launch to the next. If something else holds it, the
+ * app takes any free port and the feed's address changes; Settings shows the
+ * current one.
+ */
+const PREFERRED_PORT = 8788;
+
+/**
+ * The calendar feed's token, kept in the app's data folder. It is created on
+ * first launch and reused after that, so the subscription address stays the
+ * same. Only this user can read the file.
+ */
+function calendarToken(): string {
+  const file = join(app.getPath('userData'), 'calendar-token');
+  try {
+    const existing = readFileSync(file, 'utf8').trim();
+    if (existing.length >= 32) return existing;
+  } catch {
+    // No token yet, or it could not be read: make a new one below.
+  }
+  const token = randomBytes(32).toString('hex');
+  writeFileSync(file, `${token}\n`, { mode: 0o600 });
+  return token;
+}
+
 async function start(): Promise<void> {
-  // The API runs inside the app on a loopback port of its own. There is no
-  // sign-in: the server only listens on this machine, and only the app's
-  // window talks to it.
-  const config = loadConfig({
+  // The API runs inside the app on a loopback port. There is no sign-in: the
+  // server only listens on this machine, and only the app's window and the
+  // calendar apps on this computer reach it.
+  const config: Config = loadConfig({
     ...process.env,
     PORT: '0',
     BUREAU_DATA_DIR: join(app.getPath('userData'), 'data'),
   });
-
-  const server = await serveBureau(config, {
+  const options: ServeOptions = {
     webRoot: join(here, '..', 'web'),
     secrets,
     // Node's fetch ignores the system proxy and certificate store, so Ghost and
     // Buffer were unreachable on networks that inspect TLS. Chromium's does not.
     fetch: (input, init) => net.fetch(input instanceof URL ? input.href : input, init),
     loopbackHostOnly: true,
-  });
+    calendarToken: calendarToken(),
+  };
+
+  const server = await serveBureau({ ...config, port: PREFERRED_PORT }, options).catch(() =>
+    serveBureau(config, options),
+  );
   origin = `http://127.0.0.1:${server.port}`;
   app.on('will-quit', () => void server.close());
 

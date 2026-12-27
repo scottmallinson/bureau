@@ -15,6 +15,11 @@ export interface ServeOptions {
   /** How live providers make requests. The desktop app passes Chromium's, see `main.ts`. */
   fetch?: typeof fetch;
   /**
+   * The calendar feed's token. The desktop app passes one it keeps in its data
+   * folder; otherwise the `BUREAU_CALENDAR_TOKEN` setting is used.
+   */
+  calendarToken?: string;
+  /**
    * Answer only requests addressed to this server by its loopback address, so
    * a web page cannot reach it by pointing its own domain at 127.0.0.1 (DNS
    * rebinding). The desktop app turns this on; `npm run dev` cannot, because
@@ -65,7 +70,7 @@ export function serveBureau(
     });
   }
 
-  app.route('/', createApp(bureau, integrations));
+  app.route('/', createApp(bureau, integrations, options.calendarToken ?? config.calendarToken));
 
   // In production the built UI is served from the same origin as the API. In
   // development Vite serves it and proxies /api here.
