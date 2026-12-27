@@ -19,8 +19,8 @@ API, Electron for the desktop app. See `README.md` and
   else: do not add content editing without an ADR.
 - Ghost and Buffer are configured in Settings (`src/server/integrations.ts`)
   or by environment variables, which win. The desktop app (`src/desktop/`)
-  runs the same server in-process; keep Electron on 43.x while macOS 12 is
-  supported (ADR 0005).
+  runs the same server in-process. Electron 44 and later need macOS 13 or
+  later, and macOS 12 is no longer supported (ADR 0005).
 - Without credentials the app runs on mock providers
   (`src/server/providers/mock*.ts`) that replay real API payload shapes; keep
   them in step with the live clients.

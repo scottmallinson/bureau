@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import type { QueueItem } from '../../core/types.js';
 import { formatDateTime, fromLocalInput, relative, toLocalInput } from '../format.js';
 import { useBureau } from '../state.js';
@@ -21,9 +21,15 @@ export function ItemPanel({
 }) {
   const { overview, storyOf, itemsById, schedule, cascade, setCascade, unlink } = useBureau();
   const [value, setValue] = useState(toLocalInput(item.scheduledAt));
+  const [shown, setShown] = useState({ id: item.id, at: item.scheduledAt });
   const [busy, setBusy] = useState(false);
 
-  useEffect(() => setValue(toLocalInput(item.scheduledAt)), [item.id, item.scheduledAt]);
+  // Reset the field during render when another item is shown or this one
+  // moves, so the old value never paints.
+  if (shown.id !== item.id || shown.at !== item.scheduledAt) {
+    setShown({ id: item.id, at: item.scheduledAt });
+    setValue(toLocalInput(item.scheduledAt));
+  }
 
   const channel = overview?.channels.find((c) => c.id === item.channelId);
   const story = storyOf.get(item.id);

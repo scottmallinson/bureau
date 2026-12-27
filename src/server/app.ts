@@ -29,6 +29,12 @@ export function createApi(
   api.onError((error, c) => {
     if (error instanceof HTTPException) return error.getResponse();
     const status = errorStatus(error);
+    // Only errors Bureau wrote on purpose reach the browser; anything else is
+    // logged here and answered without its message (paths, database errors).
+    if (status === 500) {
+      console.error(error);
+      return c.json({ error: 'Something went wrong. The server log has the details.' }, 500);
+    }
     return c.json({ error: error.message }, status as 400);
   });
 

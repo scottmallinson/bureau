@@ -215,7 +215,16 @@ export interface AnalyticsSummary {
   generatedAt: string;
 }
 
+/** One point in the history: follower counts and reach totals at one time. */
 export interface Snapshot {
+  takenAt: string;
+  channels: ChannelStats[];
+  views: number;
+  engagements: number;
+}
+
+/** A point stored before totals were kept per point, with every item's metrics. */
+export interface LegacySnapshot {
   takenAt: string;
   channels: ChannelStats[];
   items: ItemMetrics[];

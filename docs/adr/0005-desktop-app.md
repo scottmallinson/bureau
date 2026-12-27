@@ -1,6 +1,8 @@
 # 0005. Desktop app with Electron, updates from GitHub Releases, integrations in Settings
 
-- Status: Proposed
+- Status: Proposed (amended 2026-12-27: macOS 12 is no longer supported, so
+  Electron is no longer pinned to 43; the app runs on Electron 45, which needs
+  macOS 13 or later)
 - Date: 2026-10-15
 
 ## Context
