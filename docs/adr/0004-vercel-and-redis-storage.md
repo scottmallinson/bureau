@@ -1,6 +1,6 @@
 # 0004. Deploy to Vercel with Redis storage
 
-- Status: Proposed
+- Status: Superseded by [0008](0008-desktop-only.md)
 - Date: 2026-10-14
 
 ## Context

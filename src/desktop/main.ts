@@ -190,15 +190,13 @@ function createWindow(): void {
 
 async function start(): Promise<void> {
   // The API runs inside the app on a loopback port of its own. There is no
-  // sign-in: like `npm start` without one, nothing beyond this machine can
-  // reach it.
+  // sign-in: the server only listens on this machine, and only the app's
+  // window talks to it.
   const config = loadConfig({
     ...process.env,
-    HOST: '127.0.0.1',
     PORT: '0',
     BUREAU_DATA_DIR: join(app.getPath('userData'), 'data'),
   });
-  delete config.auth;
 
   const server = await serveBureau(config, {
     webRoot: join(here, '..', 'web'),

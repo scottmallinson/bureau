@@ -1,6 +1,6 @@
 # 0003. Single-owner sign-in through OAuth providers
 
-- Status: Proposed
+- Status: Superseded by [0008](0008-desktop-only.md)
 - Date: 2026-10-12
 
 ## Context

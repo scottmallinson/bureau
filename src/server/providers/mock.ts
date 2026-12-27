@@ -16,7 +16,7 @@ import { externalId, ProviderError, type Provider } from './types.js';
  *
  * State lives in Bureau's storage rather than memory so a reschedule made in
  * the web UI is what the MCP server (a separate process) sees too. Delete
- * `mock-ghost.json` / `mock-buffer.json` (or the matching Redis keys) to reseed
+ * `mock-ghost.json` / `mock-buffer.json` to reseed
  * relative to today.
  */
 export class MockGhostProvider implements Provider {

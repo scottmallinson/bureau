@@ -1,6 +1,5 @@
-import { Hono, type Context } from 'hono';
+import { Hono, type Context, type MiddlewareHandler } from 'hono';
 import { HTTPException } from 'hono/http-exception';
-import { createAuth, type AuthConfig } from './auth.js';
 import { Bureau, BureauError, errorStatus } from './bureau.js';
 import type { IntegrationInput, Integrations } from './integrations.js';
 
@@ -9,22 +8,27 @@ function integrationId(id: string): 'ghost' | 'buffer' {
   return id;
 }
 
+/** Rejects state-changing requests a browser marks as coming from another site. */
+const sameOrigin: MiddlewareHandler = async (c, next) => {
+  const site = c.req.header('sec-fetch-site');
+  const unsafe = !['GET', 'HEAD', 'OPTIONS'].includes(c.req.method);
+  if (unsafe && site && site !== 'same-origin' && site !== 'none') {
+    return c.json({ error: 'Cross-site request refused' }, 403);
+  }
+  await next();
+};
+
 function body<T>(value: unknown, check: (v: Record<string, unknown>) => T): T {
   if (!value || typeof value !== 'object') throw new BureauError('Expected a JSON object');
   return check(value as Record<string, unknown>);
 }
 
 /**
- * The JSON API the web UI talks to. Every route is a thin call into Bureau,
- * and every route but health and sign-in needs a session when `auth` is set.
+ * The JSON API the desktop app's window talks to. Every route is a thin call
+ * into Bureau. The server only listens on loopback, so there is no login.
  */
-export function createApi(
-  bureau: Bureau,
-  auth: AuthConfig | null,
-  integrations?: Integrations,
-): Hono {
+export function createApi(bureau: Bureau, integrations?: Integrations): Hono {
   const api = new Hono();
-  const guard = createAuth(auth);
 
   api.onError((error, c) => {
     if (error instanceof HTTPException) return error.getResponse();
@@ -32,13 +36,9 @@ export function createApi(
     return c.json({ error: error.message }, status as 400);
   });
 
-  // Better Auth checks the origin of its own routes; these guard Bureau's.
-  api.on(['GET', 'POST'], '/auth/*', guard.handler);
-  api.use('*', guard.sameOrigin, guard.requireSession);
+  api.use('*', sameOrigin);
 
   api.get('/health', (c) => c.json({ ok: true }));
-
-  api.get('/session', guard.session);
 
   api.get('/overview', async (c) => c.json(await bureau.overview()));
 
@@ -123,13 +123,8 @@ export function createApi(
   return api;
 }
 
-/** `auth` is required on purpose: running without a login has to be a decision. */
-export function createApp(
-  bureau: Bureau,
-  auth: AuthConfig | null,
-  integrations?: Integrations,
-): Hono {
+export function createApp(bureau: Bureau, integrations?: Integrations): Hono {
   const app = new Hono();
-  app.route('/api', createApi(bureau, auth, integrations));
+  app.route('/api', createApi(bureau, integrations));
   return app;
 }

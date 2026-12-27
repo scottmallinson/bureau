@@ -49,7 +49,7 @@ async function setup(env: NodeJS.ProcessEnv = {}, options: { secrets?: SecretBox
   const api = ghostApi();
   const integrations = new Integrations(config, storage, { ...options, fetch: api.fetch });
   const bureau = new Bureau(integrations.providers, storage, { now: () => NOW });
-  const app = createApp(bureau, null, integrations);
+  const app = createApp(bureau, integrations);
   return { dataDir, integrations, bureau, app, api };
 }
 
@@ -217,7 +217,7 @@ describe('Settings API', () => {
 
   it('is not served without integrations', async () => {
     const { bureau } = await setup();
-    const res = await createApp(bureau, null).request('/api/settings/integrations');
+    const res = await createApp(bureau).request('/api/settings/integrations');
     expect(res.status).toBe(404);
   });
 });

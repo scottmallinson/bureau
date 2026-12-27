@@ -5,11 +5,12 @@ files such as `CLAUDE.md` point here so there is a single source of truth.
 
 ## Project overview
 
-Bureau is a web app for managing publishing schedules across Ghost and Buffer:
-a drag-and-drop calendar, relationships between items on different platforms,
-analytics, and a read-only MCP server for AI analysis, on the web or as a
-desktop app. TypeScript on Node 22.9+, React + Vite for the UI, Hono for the
-API, Electron for the desktop app. See `README.md` and
+Bureau is a desktop app for managing publishing schedules across Ghost and
+Buffer: a drag-and-drop calendar, relationships between items on different
+platforms, analytics, and a read-only MCP server for AI analysis. It is
+desktop-only (ADR 0008): there is no hosted version and no sign-in. TypeScript
+on Node 22.9+, React + Vite for the UI, Hono for the API, Electron for the
+desktop app. See `README.md` and
 `docs/adr/0002-stack-and-architecture.md`.
 
 - Domain logic lives in `src/core/` and is shared by the API, the UI and the
