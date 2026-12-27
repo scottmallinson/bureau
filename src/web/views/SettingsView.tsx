@@ -66,13 +66,6 @@ const INTEGRATIONS: Record<IntegrationId, { title: string; fields: Field[] }> = 
         label: 'Organisation ID',
         hint: 'The Buffer organisation whose channels Bureau should show.',
       },
-      {
-        name: 'apiUrl',
-        label: 'API URL',
-        hint: 'Leave blank unless Buffer has told you to use another endpoint.',
-        placeholder: 'https://api.buffer.com',
-        optional: true,
-      },
     ],
   },
 };
@@ -85,9 +78,7 @@ const SOURCE_LABEL: Record<IntegrationSource, string> = {
 
 function initialForm(id: IntegrationId, status: IntegrationStatus): IntegrationForm {
   if (id === 'ghost') return { url: status.ghost.url ?? '', adminApiKey: '' };
-  const apiUrl =
-    status.buffer.apiUrl === 'https://api.buffer.com' ? '' : (status.buffer.apiUrl ?? '');
-  return { apiKey: '', organizationId: status.buffer.organizationId ?? '', apiUrl };
+  return { apiKey: '', organizationId: status.buffer.organizationId ?? '' };
 }
 
 function IntegrationCard({
