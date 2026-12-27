@@ -33,6 +33,8 @@ function initialState(): BureauState {
   return { version: 1, manual: [], dismissed: [], followers: {}, snapshots: [], changes: [] };
 }
 
+type LoadedItems = Omit<Overview, 'stories' | 'suggestions'>;
+
 export interface Overview {
   providers: Array<{ id: ProviderId; mode: 'live' | 'mock'; error?: string }>;
   channels: Channel[];
@@ -81,6 +83,8 @@ export class Bureau {
   private itemsCache: { at: number; value: Omit<Overview, 'stories' | 'suggestions'> } | undefined;
   private metricsCache: { at: number; metrics: ItemMetrics[]; stats: ChannelStats[] } | undefined;
   private current: Provider[] | undefined;
+  /** The read in progress, so concurrent requests share one round of provider calls. */
+  private reading: { providers: Provider[]; value: Promise<LoadedItems> } | undefined;
 
   constructor(
     private readonly source: ProviderSource,
@@ -113,14 +117,31 @@ export class Bureau {
 
   invalidate(): void {
     this.itemsCache = undefined;
+    // A read already in flight may predate the change, so later requests start their own.
+    this.reading = undefined;
   }
 
-  private async load(): Promise<Omit<Overview, 'stories' | 'suggestions'>> {
+  private async load(): Promise<LoadedItems> {
     // Providers first: a change of provider empties the cache.
     const providers = await this.providers();
     if (this.itemsCache && Date.now() - this.itemsCache.at < ITEMS_TTL_MS) {
       return this.itemsCache.value;
     }
+    // Buffer counts every request against a shared quota, so a burst of
+    // requests on a cold cache waits for one read instead of making its own.
+    if (this.reading?.providers !== providers) {
+      const value = this.fetchItems(providers);
+      this.reading = { providers, value };
+      void value
+        .finally(() => {
+          if (this.reading?.value === value) this.reading = undefined;
+        })
+        .catch(() => undefined);
+    }
+    return this.reading.value;
+  }
+
+  private async fetchItems(providers: Provider[]): Promise<LoadedItems> {
     const since = new Date(this.now().getTime() - (this.options.historyDays ?? 90) * 86_400_000);
     const results = await Promise.all(
       providers.map(async (provider) => {
@@ -146,7 +167,8 @@ export class Bureau {
         .flatMap((r) => r.items)
         .sort((a, b) => (a.scheduledAt ?? '9999').localeCompare(b.scheduledAt ?? '9999')),
     };
-    this.itemsCache = { at: Date.now(), value };
+    // Only cache a read that still matches the providers in use.
+    if (this.current === providers) this.itemsCache = { at: Date.now(), value };
     return value;
   }
 
