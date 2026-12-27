@@ -1,7 +1,17 @@
+import { createHash, timingSafeEqual } from 'node:crypto';
 import { Hono, type Context, type MiddlewareHandler } from 'hono';
 import { HTTPException } from 'hono/http-exception';
+import { buildCalendar } from '../core/calendar.js';
 import { Bureau, BureauError, errorStatus } from './bureau.js';
 import type { IntegrationInput, Integrations } from './integrations.js';
+
+/** Compares digests, so the check takes the same time whatever the guess. */
+function tokenMatches(given: string | undefined, expected: string): boolean {
+  if (!given) return false;
+  const a = createHash('sha256').update(given).digest();
+  const b = createHash('sha256').update(expected).digest();
+  return timingSafeEqual(a, b);
+}
 
 function integrationId(id: string): 'ghost' | 'buffer' {
   if (id !== 'ghost' && id !== 'buffer') throw new BureauError(`Unknown integration ${id}`, 404);
@@ -27,7 +37,11 @@ function body<T>(value: unknown, check: (v: Record<string, unknown>) => T): T {
  * The JSON API the desktop app's window talks to. Every route is a thin call
  * into Bureau. The server only listens on loopback, so there is no login.
  */
-export function createApi(bureau: Bureau, integrations?: Integrations): Hono {
+export function createApi(
+  bureau: Bureau,
+  integrations?: Integrations,
+  calendarToken?: string,
+): Hono {
   const api = new Hono();
 
   api.onError((error, c) => {
@@ -42,9 +56,37 @@ export function createApi(bureau: Bureau, integrations?: Integrations): Hono {
     return c.json({ error: error.message }, status as 400);
   });
 
+  // Calendar apps cannot send the app's headers, so the feed answers on its own
+  // token from the URL. It is registered before the same-origin guard, which is
+  // for writes; the feed is read-only.
+  api.get('/calendar.ics', async (c) => {
+    if (!calendarToken) {
+      return c.json({ error: 'The calendar feed is off.' }, 404);
+    }
+    if (!tokenMatches(c.req.query('token'), calendarToken)) {
+      return c.json({ error: 'Unknown calendar token' }, 401);
+    }
+    const { items } = await bureau.overview();
+    return c.body(buildCalendar(items, { now: new Date() }), 200, {
+      'Content-Type': 'text/calendar; charset=utf-8',
+      'Content-Disposition': 'inline; filename="bureau.ics"',
+      'Cache-Control': 'no-cache',
+    });
+  });
+
   api.use('*', sameOrigin);
 
   api.get('/health', (c) => c.json({ ok: true }));
+
+  // Where the calendar feed is, for the Settings page to show. The path only;
+  // the page adds this server's address.
+  api.get('/calendar-link', (c) =>
+    c.json(
+      calendarToken
+        ? { enabled: true, path: `/api/calendar.ics?token=${encodeURIComponent(calendarToken)}` }
+        : { enabled: false },
+    ),
+  );
 
   api.get('/overview', async (c) => c.json(await bureau.overview()));
 
@@ -129,8 +171,12 @@ export function createApi(bureau: Bureau, integrations?: Integrations): Hono {
   return api;
 }
 
-export function createApp(bureau: Bureau, integrations?: Integrations): Hono {
+export function createApp(
+  bureau: Bureau,
+  integrations?: Integrations,
+  calendarToken?: string,
+): Hono {
   const app = new Hono();
-  app.route('/api', createApi(bureau, integrations));
+  app.route('/api', createApi(bureau, integrations, calendarToken));
   return app;
 }

@@ -170,6 +170,22 @@ The app runs on Electron 45, which needs macOS 13 (Ventura) or later. Bureau no
 longer supports macOS 12; Electron 43 was the last version that ran there.
 See [ADR 0005](docs/adr/0005-desktop-app.md).
 
+## Calendar feed
+
+The desktop app serves the schedule as an iCalendar feed, so a calendar app on
+this computer can list every scheduled post. Settings shows the address under
+_Calendar_, with a copy button.
+
+- The address carries a secret token that the app creates on first launch and
+  keeps in its data folder. Anyone who has the address can read the post titles.
+- Calendar apps only reach the feed while Bureau is open, and they refresh it on
+  their own schedule.
+- Phones and hosted calendars cannot reach it, because the feed lives on this
+  computer. See [ADR 0007](docs/adr/0007-calendar-feed-with-a-secret-token.md).
+
+For `npm start` and `npm run dev`, set `BUREAU_CALENDAR_TOKEN` (at least 32
+characters) to turn the feed on.
+
 ## AI analysis over MCP
 
 `npm run mcp` (after `npm run build`) starts the MCP server on stdio, against

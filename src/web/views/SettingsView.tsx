@@ -230,6 +230,70 @@ function describeUpdate(state: UpdateState): string {
   }
 }
 
+function CalendarCard() {
+  const [link, setLink] = useState<{ enabled: boolean; path?: string }>();
+  const [error, setError] = useState<string>();
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    let ignore = false;
+    api.calendarLink().then(
+      (next) => {
+        if (!ignore) setLink(next);
+      },
+      (e: unknown) => {
+        if (!ignore) setError((e as Error).message);
+      },
+    );
+    return () => {
+      ignore = true;
+    };
+  }, []);
+
+  const url = link?.path ? `${window.location.origin}${link.path}` : '';
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopied(true);
+    } catch {
+      setError('Could not copy. Select the address and copy it by hand.');
+    }
+  }
+
+  return (
+    <section className="card settings-card" aria-labelledby="settings-calendar">
+      <div className="settings-head">
+        <h2 id="settings-calendar">Calendar</h2>
+      </div>
+      {error && (
+        <p className="banner error">
+          <Icon name="warn" /> {error}
+        </p>
+      )}
+      {link && !link.enabled && <p className="muted">The calendar feed is off.</p>}
+      {link?.enabled && (
+        <>
+          <p className="muted">
+            Subscribe to this address in a calendar app on this computer to see every scheduled
+            post. Calendar apps only refresh while Bureau is open. The address carries a secret:
+            anyone who has it can read the post titles. Phones cannot reach it.
+          </p>
+          <div className="row settings-actions">
+            <input
+              readOnly
+              value={url}
+              aria-label="Calendar feed address"
+              onFocus={(e) => e.target.select()}
+            />
+            <button onClick={() => void copy()}>{copied ? 'Copied' : 'Copy address'}</button>
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
+
 function UpdatesCard() {
   const [state, setState] = useState<UpdateState>();
 
@@ -307,6 +371,7 @@ export function SettingsView() {
         (['ghost', 'buffer'] as const).map((id) => (
           <IntegrationCard key={id} id={id} status={status} onChange={setStatus} />
         ))}
+      <CalendarCard />
       <UpdatesCard />
     </div>
   );

@@ -65,6 +65,9 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 export const api = {
   overview: () => request<Overview>('/overview'),
 
+  /** Where the calendar feed is, as a path on this server. */
+  calendarLink: () => request<{ enabled: boolean; path?: string }>('/calendar-link'),
+
   schedule: (itemId: string, scheduledAt: string | null, cascade: boolean) =>
     request<RescheduleResult>(`/items/${encodeURIComponent(itemId)}/schedule`, {
       method: 'PUT',
