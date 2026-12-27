@@ -1,0 +1,12 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "react", "import"],
+  "categories": {
+    "correctness": "error"
+  },
+  "ignorePatterns": ["dist", "build", "node_modules", "api", "coverage"],
+  "rules": {
+    "react/set-state-in-effect": "off",
+    "react/purity": "off"
+  }
+}
