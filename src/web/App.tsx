@@ -134,21 +134,25 @@ export function App() {
   const [session, setSession] = useState<Session>();
   const [error, setError] = useState<string>();
 
-  const check = useCallback(async () => {
-    try {
-      setSession(await api.session());
-      setError(undefined);
-    } catch (e) {
-      setError((e as Error).message);
-    }
-  }, []);
-
   useEffect(() => {
-    void check();
+    let ignore = false;
+    api.session().then(
+      (next) => {
+        if (ignore) return;
+        setSession(next);
+        setError(undefined);
+      },
+      (e: unknown) => {
+        if (!ignore) setError((e as Error).message);
+      },
+    );
     const onSignedOut = () => setSession((s) => s && { ...s, authenticated: false });
     window.addEventListener(SIGNED_OUT, onSignedOut);
-    return () => window.removeEventListener(SIGNED_OUT, onSignedOut);
-  }, [check]);
+    return () => {
+      ignore = true;
+      window.removeEventListener(SIGNED_OUT, onSignedOut);
+    };
+  }, []);
 
   const signOut = useCallback(async () => {
     await authClient.signOut().catch(() => undefined);

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import type { UpdateState } from '../../core/updates.js';
 import {
   api,
@@ -273,18 +273,22 @@ export function SettingsView() {
   const [status, setStatus] = useState<IntegrationStatus>();
   const [error, setError] = useState<string>();
 
-  const load = useCallback(async () => {
-    try {
-      setStatus(await api.integrations());
-      setError(undefined);
-    } catch (e) {
-      setError((e as Error).message);
-    }
-  }, []);
-
   useEffect(() => {
-    void load();
-  }, [load]);
+    let ignore = false;
+    api.integrations().then(
+      (next) => {
+        if (ignore) return;
+        setStatus(next);
+        setError(undefined);
+      },
+      (e: unknown) => {
+        if (!ignore) setError((e as Error).message);
+      },
+    );
+    return () => {
+      ignore = true;
+    };
+  }, []);
 
   return (
     <div className="settings">

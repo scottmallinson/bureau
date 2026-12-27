@@ -90,8 +90,24 @@ export function BureauProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    void reload();
-  }, [reload]);
+    let ignore = false;
+    api.overview().then(
+      (next) => {
+        if (ignore) return;
+        setOverview(next);
+        setError(undefined);
+        setLoading(false);
+      },
+      (e: unknown) => {
+        if (ignore) return;
+        setError((e as Error).message);
+        setLoading(false);
+      },
+    );
+    return () => {
+      ignore = true;
+    };
+  }, []);
 
   const itemsById = useMemo(
     () => new Map((overview?.items ?? []).map((i) => [i.id, i])),

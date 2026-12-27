@@ -222,7 +222,11 @@ interface ChipListProps {
 
 function WeekGrid({ days, items, ...chip }: ChipListProps & { days: Date[]; items: QueueItem[] }) {
   const scroller = useRef<HTMLDivElement>(null);
-  const now = new Date();
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), 60_000);
+    return () => clearInterval(timer);
+  }, []);
 
   useEffect(() => {
     // Open on the working day rather than midnight.
@@ -518,8 +522,12 @@ function QueueList({
 function TimeField({ item }: { item: QueueItem }) {
   const { schedule } = useBureau();
   const [value, setValue] = useState(toLocalInput(item.scheduledAt));
+  const [shownAt, setShownAt] = useState(item.scheduledAt);
   const [busy, setBusy] = useState(false);
-  useEffect(() => setValue(toLocalInput(item.scheduledAt)), [item.scheduledAt]);
+  if (shownAt !== item.scheduledAt) {
+    setShownAt(item.scheduledAt);
+    setValue(toLocalInput(item.scheduledAt));
+  }
 
   if (!item.reschedulable) return <span className="muted small">Locked</span>;
   const parsed = fromLocalInput(value);
