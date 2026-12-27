@@ -9,6 +9,7 @@ import type {
   Relationship,
   RelationshipSuggestion,
   ScheduleChange,
+  LegacySnapshot,
   Snapshot,
   Story,
 } from '../core/types.js';
@@ -24,13 +25,20 @@ export interface BureauState {
   dismissed: string[];
   /** Hand-entered follower counts, by channel id. */
   followers: Record<string, { value: number; updatedAt: string }>;
-  snapshots: Snapshot[];
+  /** Read once and moved to the snapshots document; see `migrateSnapshots`. */
+  snapshots?: LegacySnapshot[];
   changes: Array<ScheduleChange & { at: string }>;
   demoFollowersSeeded?: boolean;
 }
 
 function initialState(): BureauState {
-  return { version: 1, manual: [], dismissed: [], followers: {}, snapshots: [], changes: [] };
+  return { version: 1, manual: [], dismissed: [], followers: {}, changes: [] };
+}
+
+/** History points, kept in their own document so that reading the schedule stays small. */
+interface SnapshotState {
+  version: 1;
+  points: Snapshot[];
 }
 
 type LoadedItems = Omit<Overview, 'stories' | 'suggestions'>;
@@ -69,7 +77,8 @@ export type ProviderSource = Provider[] | (() => Promise<Provider[]>);
 const ITEMS_TTL_MS = 30_000;
 const METRICS_TTL_MS = 5 * 60_000;
 const SNAPSHOT_EVERY_MS = 60 * 60_000;
-const MAX_SNAPSHOTS = 500;
+/** Kept for as long as the history view looks back: the default `historyDays`. */
+const SNAPSHOT_RETAIN_MS = 90 * 86_400_000;
 const MAX_CHANGES = 200;
 const MIN_LEAD_MS = 60_000;
 
@@ -80,6 +89,7 @@ const MIN_LEAD_MS = 60_000;
  */
 export class Bureau {
   private readonly store: Store<BureauState>;
+  private readonly snapshots: Store<SnapshotState>;
   private itemsCache: { at: number; value: Omit<Overview, 'stories' | 'suggestions'> } | undefined;
   private metricsCache: { at: number; metrics: ItemMetrics[]; stats: ChannelStats[] } | undefined;
   private current: Provider[] | undefined;
@@ -92,6 +102,7 @@ export class Bureau {
     private readonly options: { historyDays?: number; now?: () => Date } = {},
   ) {
     this.store = storage('bureau', initialState);
+    this.snapshots = storage('snapshots', () => ({ version: 1, points: [] }));
   }
 
   private now(): Date {
@@ -342,6 +353,7 @@ export class Bureau {
     const { items, channels } = await this.load();
     const providers = await this.providers();
     await this.seedDemoFollowers();
+    await this.migrateIfNeeded();
     const state = await this.store.read();
 
     if (refresh || !this.metricsCache || Date.now() - this.metricsCache.at > METRICS_TTL_MS) {
@@ -377,16 +389,17 @@ export class Bureau {
       return apiStats.get(channel.id) ?? { channelId: channel.id };
     });
 
-    const last = state.snapshots.at(-1);
+    const last = (await this.snapshots.read()).points.at(-1);
     if (refresh || !last || Date.now() - Date.parse(last.takenAt) > SNAPSHOT_EVERY_MS) {
+      const { metrics } = this.metricsCache;
       const snapshot: Snapshot = {
         takenAt: this.now().toISOString(),
         channels: stats,
-        items: this.metricsCache.metrics,
+        views: metrics.reduce((sum, m) => sum + viewsOf(m.metrics), 0),
+        engagements: metrics.reduce((sum, m) => sum + engagementsOf(m.metrics), 0),
       };
-      await this.store.update((s) => {
-        s.snapshots.push(snapshot);
-        s.snapshots = s.snapshots.slice(-MAX_SNAPSHOTS);
+      await this.snapshots.update((doc) => {
+        doc.points = this.retained([...doc.points, snapshot]);
       });
     }
 
@@ -395,6 +408,42 @@ export class Bureau {
       stats,
       fetchedAt: new Date(this.metricsCache.at).toISOString(),
     };
+  }
+
+  /** Drops points older than the history window; the caller writes the result. */
+  private retained(points: Snapshot[]): Snapshot[] {
+    const cutoff = this.now().getTime() - SNAPSHOT_RETAIN_MS;
+    return points.filter((point) => Date.parse(point.takenAt) >= cutoff);
+  }
+
+  /**
+   * Moves snapshots written by earlier versions out of the state document, keeping
+   * only their totals, so every read of the schedule stops loading them. Points
+   * already moved are skipped, which makes an interrupted move safe to repeat.
+   */
+  private async migrateSnapshots(legacy: LegacySnapshot[]): Promise<void> {
+    await this.snapshots.update((doc) => {
+      const known = new Set(doc.points.map((point) => point.takenAt));
+      for (const old of legacy) {
+        if (known.has(old.takenAt)) continue;
+        doc.points.push({
+          takenAt: old.takenAt,
+          channels: old.channels,
+          views: old.items.reduce((sum, i) => sum + viewsOf(i.metrics), 0),
+          engagements: old.items.reduce((sum, i) => sum + engagementsOf(i.metrics), 0),
+        });
+      }
+      doc.points.sort((a, b) => Date.parse(a.takenAt) - Date.parse(b.takenAt));
+      doc.points = this.retained(doc.points);
+    });
+    await this.store.update((state) => {
+      delete state.snapshots;
+    });
+  }
+
+  private async migrateIfNeeded(): Promise<void> {
+    const state = await this.store.read();
+    if (state.snapshots?.length) await this.migrateSnapshots(state.snapshots);
   }
 
   private async seedDemoFollowers(): Promise<void> {
@@ -439,16 +488,17 @@ export class Bureau {
       engagements: number;
     }>
   > {
-    const state = await this.store.read();
-    return state.snapshots.map((snapshot) => ({
-      takenAt: snapshot.takenAt,
+    await this.migrateIfNeeded();
+    const { points } = await this.snapshots.read();
+    return points.map((point) => ({
+      takenAt: point.takenAt,
       followers: Object.fromEntries(
-        snapshot.channels
+        point.channels
           .filter((c) => c.followers !== undefined)
           .map((c) => [c.channelId, c.followers!]),
       ),
-      views: snapshot.items.reduce((sum, i) => sum + viewsOf(i.metrics), 0),
-      engagements: snapshot.items.reduce((sum, i) => sum + engagementsOf(i.metrics), 0),
+      views: point.views,
+      engagements: point.engagements,
     }));
   }
 
