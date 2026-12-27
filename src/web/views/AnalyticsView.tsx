@@ -56,7 +56,8 @@ export function AnalyticsView() {
   const { notify } = useBureau();
   const [days, setDays] = useState(30);
   const [data, setData] = useState<Analytics>();
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [loadedDays, setLoadedDays] = useState(days);
   const [refreshMinutes, setRefreshMinutes] = useState(readRefreshMinutes);
   const loadedAt = useRef(0);
 
@@ -76,9 +77,33 @@ export function AnalyticsView() {
     [days, notify],
   );
 
+  // A new window shows the spinner at once, then the effect fetches it. The
+  // request is started here rather than through load(), which sets state
+  // synchronously; `ignore` drops a reply that lands after the window changed.
+  if (loadedDays !== days) {
+    setLoadedDays(days);
+    setLoading(true);
+  }
   useEffect(() => {
-    void load();
-  }, [load]);
+    let ignore = false;
+    const from = days ? new Date(Date.now() - days * 86_400_000).toISOString() : undefined;
+    api.analytics({ ...(from ? { from } : {}), refresh: false }).then(
+      (next) => {
+        if (ignore) return;
+        setData(next);
+        loadedAt.current = Date.now();
+        setLoading(false);
+      },
+      (e: unknown) => {
+        if (ignore) return;
+        notify({ tone: 'error', message: (e as Error).message });
+        setLoading(false);
+      },
+    );
+    return () => {
+      ignore = true;
+    };
+  }, [days, notify]);
 
   // Scheduled polls force a provider fetch: the server's own cache is shorter
   // than a poll interval, so a plain read would often return the cached copy.
@@ -444,7 +469,11 @@ function FollowersField({
 }) {
   const { notify } = useBureau();
   const [text, setText] = useState(value === undefined ? '' : String(value));
-  useEffect(() => setText(value === undefined ? '' : String(value)), [value]);
+  const [shownValue, setShownValue] = useState(value);
+  if (shownValue !== value) {
+    setShownValue(value);
+    setText(value === undefined ? '' : String(value));
+  }
   const dirty = text !== (value === undefined ? '' : String(value));
 
   return (

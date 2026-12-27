@@ -23,6 +23,18 @@ export interface ServeOptions {
   loopbackHostOnly?: boolean;
 }
 
+const LOOPBACK_NAMES = new Set(['127.0.0.1', 'localhost', '[::1]']);
+
+/** True when a Host header names this machine, whatever port it carries. */
+export function isLoopbackHost(host: string | undefined): boolean {
+  if (!host) return false;
+  try {
+    return LOOPBACK_NAMES.has(new URL(`http://${host}`).hostname);
+  } catch {
+    return false;
+  }
+}
+
 /** Starts Bureau's HTTP server and resolves once it is listening. */
 export function serveBureau(
   config: Config,
@@ -41,6 +53,14 @@ export function serveBureau(
       if (host !== `127.0.0.1:${port}` && host !== `localhost:${port}`) {
         return c.text('Unknown host', 421);
       }
+      await next();
+    });
+  } else {
+    // Without a login, anyone who can reach the port can read and change the
+    // schedule, so answer only to loopback names. Checking the name, not the
+    // port, lets Vite's dev proxy through (it keeps the browser's Host).
+    app.use('*', async (c, next) => {
+      if (!isLoopbackHost(c.req.header('host'))) return c.text('Unknown host', 421);
       await next();
     });
   }

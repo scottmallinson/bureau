@@ -61,6 +61,11 @@ function text(value: unknown): string {
   return typeof value === 'string' ? value.trim() : '';
 }
 
+/** The Buffer endpoint: BUFFER_API_URL when set, otherwise Buffer's own. */
+function bufferEndpoint(config: BufferConfig | undefined): string {
+  return config?.apiUrl ?? DEFAULT_BUFFER_API_URL;
+}
+
 function httpUrl(value: string, field: string): string {
   let url: URL;
   try {
@@ -141,7 +146,9 @@ export class Integrations {
       },
       buffer: {
         source: source('buffer'),
-        ...(buffer ? { organizationId: buffer.organizationId, apiUrl: buffer.apiUrl } : {}),
+        ...(buffer
+          ? { organizationId: buffer.organizationId, apiUrl: bufferEndpoint(this.config.buffer) }
+          : {}),
         keySet: Boolean(buffer?.apiKey),
         ...error('buffer'),
       },
@@ -253,7 +260,15 @@ export class Integrations {
     }
     const apiKey = text(input.apiKey) || saved.buffer?.apiKey || '';
     const organizationId = text(input.organizationId);
-    const apiUrl = httpUrl(text(input.apiUrl) || DEFAULT_BUFFER_API_URL, 'The API URL');
+    // The endpoint receives the Buffer key, so it is never taken from a form.
+    // BUFFER_API_URL sets it; Settings may only repeat it.
+    const apiUrl = bufferEndpoint(this.config.buffer);
+    const typed = text(input.apiUrl).replace(/\/+$/, '');
+    if (typed && typed !== apiUrl) {
+      throw new BureauError(
+        'The Buffer API address is fixed. Set BUFFER_API_URL to use another endpoint.',
+      );
+    }
     if (!apiKey) throw new BureauError('Enter a Buffer API key');
     if (!organizationId) throw new BureauError('Enter the Buffer organisation ID');
     return { id: 'buffer', config: { apiUrl, apiKey, organizationId } };
@@ -279,7 +294,10 @@ export class Integrations {
 
   private buffer(settings: IntegrationSettings): Provider {
     if (this.config.forceMock) return this.mocks.buffer;
-    const config = this.config.buffer ?? settings.buffer;
+    // A saved endpoint is ignored: older versions let Settings change it.
+    const config =
+      this.config.buffer ??
+      (settings.buffer && { ...settings.buffer, apiUrl: DEFAULT_BUFFER_API_URL });
     return config ? new BufferProvider(config, this.options.fetch) : this.mocks.buffer;
   }
 }

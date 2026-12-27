@@ -109,7 +109,7 @@ How each service maps onto Bureau:
 
 ## Desktop app
 
-Bureau also runs as a desktop app for macOS 12 or later and Windows 10 or
+Bureau also runs as a desktop app for macOS 13 or later and Windows 10 or
 later, built with [Electron](https://www.electronjs.org). The app runs the same
 server inside itself on a private loopback port and shows the UI in its own
 window, so it needs no sign-in, no `.env` and no terminal: connect Ghost and
@@ -166,7 +166,8 @@ and the workflow uses them:
 Without the macOS secrets the build is unsigned: it opens after a right-click
 and _Open_, and has to be updated by downloading the new version by hand.
 
-The app is pinned to Electron 43, the last version that supports macOS 12.
+The app runs on Electron 45, which needs macOS 13 (Ventura) or later. Bureau no
+longer supports macOS 12; Electron 43 was the last version that ran there.
 See [ADR 0005](docs/adr/0005-desktop-app.md).
 
 ## AI analysis over MCP

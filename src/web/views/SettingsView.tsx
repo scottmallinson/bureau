@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import type { UpdateState } from '../../core/updates.js';
 import {
   api,
@@ -66,13 +66,6 @@ const INTEGRATIONS: Record<IntegrationId, { title: string; fields: Field[] }> = 
         label: 'Organisation ID',
         hint: 'The Buffer organisation whose channels Bureau should show.',
       },
-      {
-        name: 'apiUrl',
-        label: 'API URL',
-        hint: 'Leave blank unless Buffer has told you to use another endpoint.',
-        placeholder: 'https://api.buffer.com',
-        optional: true,
-      },
     ],
   },
 };
@@ -85,9 +78,7 @@ const SOURCE_LABEL: Record<IntegrationSource, string> = {
 
 function initialForm(id: IntegrationId, status: IntegrationStatus): IntegrationForm {
   if (id === 'ghost') return { url: status.ghost.url ?? '', adminApiKey: '' };
-  const apiUrl =
-    status.buffer.apiUrl === 'https://api.buffer.com' ? '' : (status.buffer.apiUrl ?? '');
-  return { apiKey: '', organizationId: status.buffer.organizationId ?? '', apiUrl };
+  return { apiKey: '', organizationId: status.buffer.organizationId ?? '' };
 }
 
 function IntegrationCard({
@@ -282,18 +273,22 @@ export function SettingsView() {
   const [status, setStatus] = useState<IntegrationStatus>();
   const [error, setError] = useState<string>();
 
-  const load = useCallback(async () => {
-    try {
-      setStatus(await api.integrations());
-      setError(undefined);
-    } catch (e) {
-      setError((e as Error).message);
-    }
-  }, []);
-
   useEffect(() => {
-    void load();
-  }, [load]);
+    let ignore = false;
+    api.integrations().then(
+      (next) => {
+        if (ignore) return;
+        setStatus(next);
+        setError(undefined);
+      },
+      (e: unknown) => {
+        if (!ignore) setError((e as Error).message);
+      },
+    );
+    return () => {
+      ignore = true;
+    };
+  }, []);
 
   return (
     <div className="settings">
